@@ -1,0 +1,12 @@
+1、“智能基座”高校数据库优秀课件
+https://edu.hicomputing.huawei.com/teaching?activeTab=%E9%B2%B2%E9%B9%8F%E4%B8%93%E5%8C%BA
+2、“智能基座”Gauss数据库课程教学参考资源：
+https://mp.weixin.qq.com/s?__biz=MzkzNDE2ODg4MA==&mid=2247485184&idx=1&sn=d60ed3d65f132da79868c6ac6fd20807&chksm=c240175ff5379e499e1c1572abe8bfa55c257547e6b8060a76e95491a657fc307928224599c7&scene=18&ascene=7&devicetype=android-29&version=28000159&nettype=ctnet&abtest_cookie=AAACAA%3D%3D&lang=zh_CN&exportkey=AzZHVDO5xJvFMx89gU%2BYeuU%3D&pass_ticket=Fi2pKxSe0adHzAaMIhFFyXG%2FpffSZoWgT9aik8KIex0U8k%2B410hbq%2B%2FKnmhrwQIh&wx_header=1
+3、openGauss源码解析
+https://blog.csdn.net/gaussdb/category_11159303.html
+4、openGauss核心技术
+https://blog.csdn.net/gaussdb/category_10969987.html
+5、浅聊openGauss逻辑架构：
+https://www.modb.pro/db/41842
+6、HCIA-openGauss V1.0 华为认证在线课程：
+https://e.huawei.com/cn/talent/outPage/#/sxz-course/home?courseId=087z-sJzsA9xaGYDBGsm19HuJS8

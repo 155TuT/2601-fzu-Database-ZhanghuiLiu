@@ -1,0 +1,64 @@
+远程连接openGauss数据库
+1、修改linux环境下的数据库配置文件postgresql.conf和pg_hba.conf。 
+可以使用root用户身份执行命令查看文件所在位置。
+find / -name postgresql.conf
+find / -name pg_hba.conf
+
+2、postgresql.conf是PostgreSQL数据库的全局配置文件，它存储了数据库在运行过程中需要的各种配置信息，包括服务器模式、监听地址、端口号、数据目录、日志文件等。其中一些与安全性相关的配置项，如密码验证方式、访问控制列表等，通过设置这些参数，可以确保数据库的安全性，防止未经授权的访问和操作。
+其中参数：
+监听地址(listen_addresses)，监听地址用于指定数据库监听的IP地址或主机名，默认情况下，数据库只监听本地地址(127.0.0.1)，可以通过设置listen_addresses来允许远程访问或其他网络设备的访问。
+端口号(port)，端口号用于指定数据库监听的TCP/IP端口，默认情况下，端口号为5432，可以通过修改端口号来实现端口映射或避免与其他服务的冲突。
+修改postgresql.conf
+切换到omm用户,修改postgresql.conf配置项ssl 为off，配置项ssl前面的#号去掉
+su - omm
+cd到文件所在目录
+vi postgresql.conf
+ 
+将 listen_addresses = ‘localhost’ 修改为 listen_addresses = ‘*’
+修改password_encryption_type = 0
+
+注意， 配置项前面的注释符号#要去掉，逗号为英文逗号
+
+3、pg_hba.conf是PostgreSQL数据库中用于控制客户端认证的配置文件。这个文件定义了哪些主机、哪些用户以及通过何种认证方式可以连接到数据库服务器，管理客户端对于PostgreSQL服务器的访问权限，内容包括：允许哪些用户连接到哪个数据库，允许哪些IP或者哪个网段的IP连接到本服务器，以及指定连接时使用的身份验证模式。
+修改pg_hba.conf
+vi pg_hba.conf
+配置为所有IP及网关都允许访问，使用MD5认证
+增加一行
+host all all 0.0.0.0/0 md5
+
+改完需要重启数据库
+停止：gs_om -t stop
+启动：gs_om -t start
+
+omm用户不能用于远程访问，需要在openGauss创建业务用户并赋予权限
+登入数据库
+gsql -d postgres -p 26000 -r
+CREATE USER test PASSWORD 'Bigdata@123';
+GRANT ALL PRIVILEGES TO test;
+\du
+CREATE DATABASE db_test OWNER test;
+
+4、安装数据库管理工具。通过图形化的管理工具远程管理数据库比较方便高效。管理工具有很多，例如Navicat，比较好用但是是商业软件。推荐DBeaver是一个跨平台的开源的数据库管理工具，支持 Windows、Linux 和 macOS。它有两个版本，企业版和社区版，DBeaver支持几乎所有主流的数据库，包括关系型数据库和非关系数据库。
+（1）通过网址https://opengauss.org/zh/download/下载 openGauss Connectors：
+JDBC_6.0.0	1.75MB。
+（2）安装DBeaver
+下载安装dbeaver-ce-24.2.2-x86_64-setup.exe
+（3）在Dbeaver中配置openGauss数据库。（也可以用Postgresql库）
+步骤 1:
+安装目录下启动dbeaver.exe，选择菜单 > 数据库> 驱动管理器，在弹出框中选择新建，填写驱动相关信息：
+驱动名称：输入openGauss。
+类名：输入org.opengauss.Driver。
+URL模板：输入jdbc:opengauss://{host}:{port}/{database}。
+默认端口：根据您的openGauss版本，默认端口可能是5432，我们实验中用的是26000
+添加JDBC驱动文件，在创建新驱动中选择库页签，然后添加文件选择本地的opengauss-jdbc-6.0.0.jar
+
+步骤2：
+新建连接，
+（1）主机输入服务器的弹性公网IP（不是私有IP），端口号26000，
+（2）数据库可选用户登入的默认数据库。
+（3）用户名和密码（修改配置文件后新建的用户或重设密码后的用户，这样加密方式为MD5）。
+（4）测试连接
+
+
+注意：如果连接有问题也需要排查下云平台的安全组等方面是否有限制。
+

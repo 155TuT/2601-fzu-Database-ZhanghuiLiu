@@ -1,0 +1,8 @@
+1、openGauss 官网
+     https://opengauss.org/zh/
+2、openGauss 软件包下载
+     https://opengauss.org/zh/download/
+3、openGauss 官网技术手册
+     https://docs-opengauss.osinfra.cn/zh/docs/5.0.0/docs/GettingStarted/GettingStarted.html
+4、openGauss 官网技术视频
+     https://opengauss.org/zh/video/

@@ -1,0 +1,22 @@
+1、实验环境搭建指导视频
+【0-华为字体安装】 https://www.bilibili.com/video/BV1uLmjY9Exp/?share_source=copy_web&vd_source=c94447b1febd6295df44ffb7c2edadab
+
+【1-购买华为云服务器】 https://www.bilibili.com/video/BV1uLmjY9ErD/?share_source=copy_web&vd_source=c94447b1febd6295df44ffb7c2edadab
+
+【2-在ECS上安装部署openGauss】 https://www.bilibili.com/video/BV1GMmjYbEsq/?share_source=copy_web&vd_source=c94447b1febd6295df44ffb7c2edadab
+
+【3-远程访问openGauss需要修改配置文件】 https://www.bilibili.com/video/BV1VMmjYbE7x/?share_source=copy_web&vd_source=c94447b1febd6295df44ffb7c2edadab
+
+【4-DBeaver连接openGauss】 https://www.bilibili.com/video/BV1VTmjYFEMK/?share_source=copy_web&vd_source=c94447b1febd6295df44ffb7c2edadab
+
+
+2、Navicat连接openGauss操作演示
+https://www.hikunpeng.com/learn/courses-list/detail/1578628945362325506
+
+3、玩转openGauss连接数据库
+https://www.hikunpeng.com/zh/learn/courses-list/detail/1575039371067863042
+
+4、其他论坛技术贴-openGauss客户端连接工具及配置
+https://juejin.cn/post/7196321890301640762?searchId=202311262003557335BB7D59E41D49796F
+
+https://blog.csdn.net/liuxinglei13/article/details/129752154
