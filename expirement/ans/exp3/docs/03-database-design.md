@@ -1,255 +1,132 @@
 # 甜品店食材批次管理数据库设计
 
-项目数据库拟使用 `dessert_inventory_lab3`，业务表统一放在 `dessert` 模式。初始模型包含 8 张表：用户、食材分类、食材、供应商、批次、库存单据、单据明细和库存流水。
+数据库拟使用 dessert_inventory_lab3，业务模式为 dessert。三人方案在原库存模型上加入来源、产地季节、物流、验收、制作与责任事件，形成 18 张业务表。表结构与约束在建库阶段据此细化为 DDL。
 
-食材描述“是什么”，批次描述“来自哪里、何时到期”，单据与流水描述“数量如何变化”。一张单据可以包含多个批次，每条已入账明细对应一条库存流水。
+来源批号标识供应商提供的一批原料；内部库存批次标识一次合格验收入库。同一来源批号可分次运输和验收，分别生成内部批次。制作记录通过领用单关联实际使用的原料批次。
 
-## 1 实体关系
+## 1 核心实体关系
 
 ```mermaid
 erDiagram
-    APP_USER ||--o{ STOCK_DOCUMENT : creates
-    APP_USER o|--o{ STOCK_DOCUMENT : posts
-    APP_USER ||--o{ INGREDIENT_BATCH : registers
     INGREDIENT_CATEGORY ||--o{ INGREDIENT : classifies
-    INGREDIENT ||--o{ INGREDIENT_BATCH : has
-    SUPPLIER ||--o{ INGREDIENT_BATCH : supplies
-    STOCK_DOCUMENT ||--o{ STOCK_DOCUMENT_LINE : contains
+    INGREDIENT ||--o{ INGREDIENT_SEASON : has
+    ORIGIN_SITE ||--o{ INGREDIENT_SEASON : defines
+    INGREDIENT ||--o{ SOURCE_LOT : describes
+    SUPPLIER ||--o{ SOURCE_LOT : supplies
+    ORIGIN_SITE ||--o{ SOURCE_LOT : originates
+    INGREDIENT_SEASON o|--o{ SOURCE_LOT : classified_by
+    SUPPLIER ||--o{ SHIPMENT : ships
+    SHIPMENT ||--o{ SHIPMENT_LINE : contains
+    SOURCE_LOT ||--o{ SHIPMENT_LINE : transported_in
+    SHIPMENT ||--o{ SHIPMENT_EVENT : records
+    SHIPMENT ||--o{ RECEIPT : received_in
+    RECEIPT ||--o{ RECEIPT_LINE : contains
+    SHIPMENT_LINE ||--o{ RECEIPT_LINE : checked_against
+    RECEIPT_LINE ||--o| INGREDIENT_BATCH : creates
     INGREDIENT_BATCH ||--o{ STOCK_DOCUMENT_LINE : referenced_by
+    STOCK_DOCUMENT ||--o{ STOCK_DOCUMENT_LINE : contains
     STOCK_DOCUMENT_LINE ||--o| STOCK_MOVEMENT : produces
-
-    APP_USER {
-        bigint id PK
-        varchar username UK
-        varchar role
-    }
-    INGREDIENT_CATEGORY {
-        bigint id PK
-        varchar name UK
-    }
-    INGREDIENT {
-        bigint id PK
-        bigint category_id FK
-        varchar code UK
-        varchar base_unit
-    }
-    SUPPLIER {
-        bigint id PK
-        varchar code UK
-        varchar name
-    }
-    INGREDIENT_BATCH {
-        bigint id PK
-        bigint ingredient_id FK
-        bigint supplier_id FK
-        varchar batch_code UK
-        date expires_on
-        numeric quantity_on_hand
-    }
-    STOCK_DOCUMENT {
-        bigint id PK
-        bigint created_by FK
-        bigint posted_by FK
-        varchar document_no UK
-        varchar type
-        varchar status
-    }
-    STOCK_DOCUMENT_LINE {
-        bigint id PK
-        bigint document_id FK
-        bigint batch_id FK
-        numeric quantity
-    }
-    STOCK_MOVEMENT {
-        bigint id PK
-        bigint line_id FK,UK
-        numeric quantity_delta
-    }
+    RECEIPT o|--o| STOCK_DOCUMENT : generates
+    PRODUCTION_RUN o|--o{ STOCK_DOCUMENT : consumes
+    APP_USER ||--o{ TRACE_EVENT : performs
 ```
 
-草稿可以暂时没有明细；确认入账时至少有一条明细。确认人 `posted_by` 在草稿阶段为空，入账后填写当前用户。流水经由明细关联批次和单据，从而取得食材、供应商、业务类型和经办人。
+各业务表的负责人、登记人和确认人分别通过外键关联 app_user。图中简化了用户外键和追溯事件的对象外键，具体列见下表。
 
 ## 2 字段约定
 
-主键采用 `BIGINT`，由序列生成。必填字段使用 `NOT NULL`；下表标明“可空”的字段允许空值。数量采用 `NUMERIC(14,3)`，时间采用 `TIMESTAMP`，业务日期采用 `DATE`；应用和数据库会话统一使用 `Asia/Shanghai`。
+主键 id 使用 BIGINT 序列；外键使用 BIGINT。数量采用 NUMERIC(14,3)，时间采用 TIMESTAMP，日期采用 DATE；应用与数据库会话统一为 Asia/Shanghai。基本单位为 g、mL、piece，界面将 piece 显示为“个”。
 
-基本单位固定为 `g`、`mL`、`piece`，界面将 `piece` 显示为“个”。数量精确到 0.001，“个”使用整数。枚举字段采用 `VARCHAR` 配合 `CHECK`。日期和临期状态根据后端取得的业务日期计算。
+编号使用 VARCHAR(40)，名称使用 VARCHAR(100)，说明使用 VARCHAR(500)，枚举使用 VARCHAR 配合 CHECK，启用状态使用 BOOLEAN。下列“可空”字段在对应阶段允许为空，其余业务字段按保存阶段设置必填校验。所有主表保存 created_at；可编辑资料保存 updated_at。正式记录保存确认人及确认时间。
 
-### app_user 用户
+### 基础资料
 
-| 字段 | 类型 | 说明与约束 |
+| 表 | 主要字段 | 关系与约束 |
 | --- | --- | --- |
-| id | BIGINT | 主键 |
-| username | VARCHAR(40) | 唯一登录名 |
-| password_hash | VARCHAR(255) | 密码哈希 |
-| display_name | VARCHAR(40) | 显示名称 |
-| role | VARCHAR(16) | ADMIN 或 CLERK |
-| is_active | BOOLEAN | 是否启用，默认 true |
-| created_at | TIMESTAMP | 创建时间 |
+| app_user | id、username、password_hash、display_name、role、is_active | username 唯一；role 为 ADMIN/CLERK；密码哈希保存；停用账号保留历史外键 |
+| ingredient_category | id、name、description（可空）、is_active | name 唯一 |
+| ingredient | id、code、name、category_id、base_unit、warning_days、low_stock_threshold、is_active | code 唯一；分类外键；单位为 g/mL/piece；预警天数 0—30，默认 3；阈值≥0 |
+| supplier | id、code、name、contact_name、contact_phone、address、purchase_owner_id、is_active | code 唯一；采购负责人关联用户；联系信息用于采购核对 |
+| origin_site | id、code、country、province、city、site_name、producer_name、source_note、is_active | code 唯一；记录具体产地、生产者及信息依据；地域字段按实际粒度填写 |
+| ingredient_season | id、ingredient_id、origin_id、label、start_month、end_month、valid_from、valid_to、source_note、maintained_by、is_active | 关联食材与产地；月份 1—12，起月大于止月表示跨年；全年为 1—12；有效日期有序 |
 
-### ingredient_category 食材分类
+季节规则用于同一食材在不同产地的供应期管理。一个产地可登记多个供应期；相同食材、产地、适用日期下的月份区间保持互斥。保存时校验重叠，并在来源确认时再次检查匹配结果。基础资料修改作用于后续登记。
 
-| 字段 | 类型 | 说明与约束 |
+### 来源与物流
+
+| 表 | 主要字段 | 关系与约束 |
 | --- | --- | --- |
-| id | BIGINT | 主键 |
-| name | VARCHAR(40) | 唯一分类名，如乳制品、水果、粉糖类 |
-| description | VARCHAR(200) | 可空，分类说明 |
-| is_active | BOOLEAN | 是否用于新增食材，默认 true |
+| source_lot | id、lot_no、ingredient_id、supplier_id、origin_id、harvested_on（可空）、produced_on（可空）、expires_on、season_id（可空）、season_basis_date、season_label、source_snapshot、purchase_owner_id、created_by、confirmed_by（可空）、confirmed_at（可空）、status | 联合唯一 supplier_id+ingredient_id+lot_no；状态 DRAFT/CONFIRMED；至少有采收或生产日期，且均≤到期日期；确认后保存来源及季节快照 |
+| shipment | id、shipment_no、supplier_id、carrier_name、tracking_no、carrier_contact、shipped_at（可空）、expected_arrival_at、arrived_at（可空）、logistics_owner_id、created_by、status | shipment_no 唯一；状态 DRAFT/IN_TRANSIT/ARRIVED/CLOSED；一个运输单对应一个供应商；承运联系人与内部负责人分别保存 |
+| shipment_line | id、shipment_id、source_lot_id、shipped_quantity、shortage_quantity、shortage_reason（可空） | shipment_id+source_lot_id 联合唯一；发货量>0，短缺量≥0；来源批号供应商与运输单一致 |
+| shipment_event | id、shipment_id、event_type、location、occurred_at、recorded_at、recorded_by、responsible_user_id、external_handler（可空）、temperature（可空）、note、supersedes_id（可空） | 节点包括发货、运输、到达、异常、处理；发生时间和录入时间分开；更正追加节点并指向原节点 |
 
-### ingredient 食材
+source_snapshot 使用 TEXT 保存结构化 JSON，包含确认时的供应商名称、联系人、产地名称、生产者、季节规则及信息依据。关系查询沿外键完成，历史展示使用快照。季节优先依据采收日期，其次为生产日期；已有规则匹配时保存规则 ID 和标签，缺少规则时记录“待补充”及说明。
 
-| 字段 | 类型 | 说明与约束 |
+发货确认后，运输明细和来源关系固定。运输可分次验收；关闭时按各明细核对“发货量=累计已入账实收量+短缺量”，并保存差额原因。温度作为人工记录的运输观察值，异常结论由验收人员结合记录填写。
+
+### 验收与库存
+
+| 表 | 主要字段 | 关系与约束 |
 | --- | --- | --- |
-| id | BIGINT | 主键 |
-| code | VARCHAR(30) | 唯一食材编号 |
-| name | VARCHAR(80) | 食材名称，可包含品牌和规格以区分同类原料 |
-| category_id | BIGINT | 外键关联分类 |
-| base_unit | VARCHAR(8) | g、mL 或 piece |
-| warning_days | INTEGER | 临期预警天数，默认 3，范围 0—30 |
-| low_stock_threshold | NUMERIC(14,3) | 低库存阈值，默认 0，值 ≥ 0 |
-| is_active | BOOLEAN | 是否用于新批次登记及入库，默认 true |
-| created_at | TIMESTAMP | 创建时间 |
+| receipt | id、receipt_no、shipment_id、received_at、received_by、inspected_by（可空）、inspected_at（可空）、warehouse_owner_id、created_by、posted_by（可空）、posted_at（可空）、status | receipt_no 唯一；状态 DRAFT/INSPECTED/POSTED；验收确认记录当前验收账号，入账记录当前入账账号 |
+| receipt_line | id、receipt_id、shipment_line_id、delivered_quantity、accepted_quantity、rejected_quantity、inspection_note、reject_reason（可空） | receipt_id+shipment_line_id 联合唯一；实收量>0，合格量和拒收量≥0；验收确认时实收=合格+拒收 |
+| ingredient_batch | id、batch_code、receipt_line_id、quantity_on_hand、storage_location、warehouse_owner_id、created_by、created_at | batch_code 和 receipt_line_id 分别唯一；余额≥0；合格量>0 的验收明细创建一个库存批次 |
+| stock_document | id、document_no、type、status、receipt_id（可空）、production_run_id（可空）、handled_by、created_by、posted_by（可空）、posted_at（可空）、purpose、waste_reason（可空）、disposal_note（可空） | document_no 唯一；type 为 RECEIVE/ISSUE/WASTE；status 为 DRAFT/POSTED；入库关联唯一 receipt_id，领用关联制作记录，损耗记录原因和处理方式 |
+| stock_document_line | id、document_id、batch_id、quantity | document_id+batch_id 联合唯一；quantity>0；同一单据的重复批次在草稿中合并 |
+| stock_movement | id、line_id、quantity_delta、occurred_at | line_id 唯一；入库为正数，领用和损耗为负数；与明细数量、单据类型保持一致 |
 
-名称、预警天数和阈值可修改；已有批次的基本单位保持稳定。分类停用后保留已有食材的归属关系。
+库存批次通过 receipt_line → shipment_line → source_lot 获得食材、供应商、产地和日期，避免维护多份来源关系。库存查询以视图展开这些字段，常用外键建立索引。
 
-### supplier 供应商
+验收单先确认检查结果，再由库管入账。入账时为合格明细生成库存批次和一张已入账 RECEIVE 单；拒收数量保留在验收记录中。全部拒收时只完成验收入账状态和追溯事件，保留零新增库存的结果。领用与损耗继续采用库存单据草稿确认流程。
 
-| 字段 | 类型 | 说明与约束 |
+### 制作与责任追溯
+
+| 表 | 主要字段 | 关系与约束 |
 | --- | --- | --- |
-| id | BIGINT | 主键 |
-| code | VARCHAR(30) | 唯一供应商编号 |
-| name | VARCHAR(100) | 供应商名称 |
-| contact_name | VARCHAR(40) | 可空，联系人 |
-| contact_phone | VARCHAR(30) | 可空，联系方式 |
-| is_active | BOOLEAN | 是否用于新批次登记及入库，默认 true |
-| created_at | TIMESTAMP | 创建时间 |
+| production_run | id、production_no、product_name、maker_id、planned_at、completed_at（可空）、output_quantity（可空）、status、created_by | production_no 唯一；状态 PLANNED/IN_PROGRESS/COMPLETED；产出单位为个，完成数量为正整数；完成前核对已入账领用单 |
+| trace_event | id、event_type、source_lot_id（可空）、shipment_id（可空）、receipt_id（可空）、batch_id（可空）、document_id（可空）、production_run_id（可空）、actor_user_id、responsible_user_id、occurred_at、recorded_at、actor_name_snapshot、responsible_name_snapshot、detail、supersedes_id（可空） | 六个业务对象外键中恰有一个非空；操作人和负责人关联用户；detail 保存处理结果及前后值；更正记录关联原事件 |
 
-### ingredient_batch 食材批次
+trace_event 记录来源确认、运输状态变化、验收确认、入库、领用、损耗、负责人交接及更正。节点之间的业务关系由主表外键建立，时间线汇总对应事件。业务状态修改和事件追加在同一事务中完成。
 
-| 字段 | 类型 | 说明与约束 |
+制作记录代表一批甜品的制作活动，领用单将实际食材用量连接到制作记录。一条制作记录可关联多张领用单；完成后保留产品名称、负责人、时间、产出和全部原料来源。按使用的原料批次计算消耗，按制作编号展示去向。
+
+## 3 关键约束与索引
+
+1. 主键、业务编号唯一约束、外键和数量 CHECK 由数据库实施；日期、角色、跨表数量及状态转换由服务层在事务内检查。
+2. 正式单据、来源与验收关系固定。基础资料和账号已有引用时通过停用管理；草稿删除按父子顺序执行。
+3. 来源批号按供应商、食材和外部批号联合去重；库存批次按验收明细去重，重复入账取得原结果。
+4. 为 source_lot 的食材、供应商、产地、到期日期建索引；为运输、验收、单据明细的关联外键建索引；流水按 line_id 唯一索引。
+5. 单据按 type、status、posted_at 查询；追溯事件按各对象 ID 和 occurred_at 查询；负责人待办按对应负责人 ID 和状态查询。
+6. source_lot 的已确认来源快照、批次余额以及正式流水通过指定业务服务维护，字段校验在后端统一执行。
+
+## 4 库存与并发事务
+
+### 验收入库
+
+在事务中依次锁定运输单、验收单，确认验收状态与当前库管权限。按运输明细重算已入账实收量，校验本次实收量及合格日期。为每条合格明细建立初始余额为零的库存批次，生成入库单、明细及流水，再更新余额，最后记录验收状态、入账账号与追溯事件。任一步骤失败整单回滚。
+
+运输单锁用于串行处理同一运输单的分次验收，避免并发累计实收超过发货量。验收唯一编号、批次的 receipt_line_id 唯一约束和库存单的 receipt_id 唯一约束共同支持重复请求返回原结果。
+
+### 领用与损耗
+
+领用先锁制作记录，再锁库存单；损耗锁库存单。随后按批次 ID 升序锁定涉及的库存批次，校验日期、单位和余额，统一写入流水、扣减余额、更新单据状态并追加追溯事件。相同批次的并发请求依据最新余额判断。
+
+草稿编辑和确认共用单据锁；领用草稿变更制作归属时先取得对应制作记录锁，再重读单据，关联已变化则重试。完成制作只锁制作记录并检查已入账领用，从而与新增领用串行处理。库存服务统一采用相同锁顺序。
+
+### 数据核对
+
+每个批次满足“当前余额=关联全部流水的变化量之和”。入库原始数量追溯到合格验收量；领用和损耗各有对应正式单据。一次测试运行固定业务日期 D，时间区间采用开始日零点至结束日次日零点的左闭右开范围。
+
+## 5 追溯与统计查询
+
+| 查询入口 | 关联路径 | 输出 |
 | --- | --- | --- |
-| id | BIGINT | 主键 |
-| batch_code | VARCHAR(40) | 唯一内部批次号 |
-| ingredient_id | BIGINT | 外键关联食材 |
-| supplier_id | BIGINT | 外键关联供应商 |
-| supplier_lot_no | VARCHAR(80) | 可空，供应商或包装批号，供追溯查询 |
-| produced_on | DATE | 生产日期 |
-| expires_on | DATE | 录入的到期日期，值 ≥ 生产日期 |
-| quantity_on_hand | NUMERIC(14,3) | 当前库存，初始为 0，CHECK 值 ≥ 0 |
-| created_by | BIGINT | 外键关联登记用户 |
-| created_at | TIMESTAMP | 登记时间 |
+| 来源批号 | source_lot → shipment_line → receipt_line → ingredient_batch | 分次运输与到货、剩余库存、全部去向 |
+| 制作编号 | production_run → ISSUE 单 → 单据明细 → ingredient_batch → 来源链 | 各食材批次、使用数量、供应商产地、物流验收和责任人员 |
+| 内部批次号 | ingredient_batch → 来源链；ingredient_batch → 单据明细 → 正式单据 | 上游来源、库存变化、制作及损耗记录 |
+| 负责人 | 各业务表负责人字段与 trace_event | 负责对象、处理时间、交接及实际操作记录 |
 
-批次登记先建立数量为 0 的资料，入库确认后增加余额。同一内部批次可被多张库存单据引用；每次新增到货可登记独立内部批次，以区分到货记录。首次入账后的食材、供应商、批号和日期按原值保存。
+统计以库存批次或已入账单据明细为基础，关联每条明细唯一的来源记录。物流节点和追溯事件采用单独明细查询，保证统计的一条明细只计一次。按食材、供应商、产地、季节快照和日期筛选，数量按食材和单位分组。
 
-批次状态由数量和日期推导，展示优先级为“已用完 → 已过期 → 临期 → 正常”。预警列表只包含余额大于 0 的批次。登记人 `created_by` 同样外键关联 `app_user`。
-
-### stock_document 库存单据
-
-| 字段 | 类型 | 说明与约束 |
-| --- | --- | --- |
-| id | BIGINT | 主键 |
-| document_no | VARCHAR(40) | 唯一单据号，由服务端生成 |
-| type | VARCHAR(16) | RECEIVE 入库、ISSUE 领用、WASTE 损耗 |
-| status | VARCHAR(16) | DRAFT 草稿、POSTED 已入账，初始 DRAFT |
-| purpose | VARCHAR(200) | 可空，领用时必填用途 |
-| waste_reason | VARCHAR(24) | 可空，损耗时必填：EXPIRED、DAMAGED、PROCESS_LOSS、OTHER |
-| remark | VARCHAR(300) | 可空，补充说明；损耗原因为 OTHER 时必填 |
-| created_by | BIGINT | 外键关联创建用户 |
-| posted_by | BIGINT | 可空，外键关联确认用户 |
-| created_at | TIMESTAMP | 创建时间 |
-| posted_at | TIMESTAMP | 可空，入账时间，也是业务统计时间 |
-
-同一张损耗单使用一个原因，需要区分原因时分别建单。DRAFT 的确认人和入账时间为空；POSTED 的两者必填。已入账单据采用详情展示，后续纠错可扩展为带引用关系的调整单。
-
-### stock_document_line 单据明细
-
-| 字段 | 类型 | 说明与约束 |
-| --- | --- | --- |
-| id | BIGINT | 主键 |
-| document_id | BIGINT | 外键关联单据 |
-| batch_id | BIGINT | 外键关联批次 |
-| quantity | NUMERIC(14,3) | 本行数量，CHECK 值 > 0 |
-
-`UNIQUE(document_id, batch_id)` 保证一张单据对同一批次保留一行。用户再次选择同一批次时，界面引导修改已有行的数量。领用多个批次时分别记录明细。
-
-### stock_movement 库存流水
-
-| 字段 | 类型 | 说明与约束 |
-| --- | --- | --- |
-| id | BIGINT | 主键 |
-| line_id | BIGINT | 外键关联明细并设 UNIQUE |
-| quantity_delta | NUMERIC(14,3) | 入库为正，领用及损耗为负，CHECK 值 <> 0 |
-| created_at | TIMESTAMP | 流水生成时间，与该单据入账时间一致 |
-
-一条已入账明细生成一条流水，变化量等于该行数量乘以业务方向。明细经单据确定方向，借助唯一约束与确认事务保证每次入账只产生一条对应流水。
-
-## 3 完整性与索引
-
-### 约束落实位置
-
-| 规则 | 数据库约束 | 后端处理 |
-| --- | --- | --- |
-| 编号和引用有效 | 主键、唯一约束、外键 | 提供具体字段提示 |
-| 数量有效 | 明细数量 > 0；批次余额 ≥ 0；流水变化量 <> 0 | 校验三位小数、piece 整数、领用和损耗可用余额 |
-| 日期有效 | 批次到期日期 ≥ 生产日期 | 登记时生产日期 ≤ D；入库及领用确认时校验到期日期 |
-| 单据状态一致 | 类型和状态 CHECK；状态与确认字段的配对 CHECK | 校验角色、草稿状态、至少一条明细及必填原因 |
-| 库存与流水一致 | 明细与流水一对一约束 | 在同一事务中锁定单据与批次，更新库存并写流水 |
-| 历史引用稳定 | 外键默认 RESTRICT | 删除无引用资料和草稿；已入账记录保留；有引用资料通过停用管理 |
-
-跨表规则放在同一个库存入账服务中处理。基础资料删除先检查引用，再执行 DELETE；草稿删除先锁定单据并检查状态，再删除明细和单据。首次入账前的批次资料修改与入账使用相同的批次行锁，确保日期与归属校验一致。
-
-### 索引安排
-
-| 表 | 索引字段 | 对应查询 |
-| --- | --- | --- |
-| ingredient | category_id | 按分类查询食材 |
-| ingredient_batch | ingredient_id, expires_on, id | 查询某食材并优先展示临期批次 |
-| ingredient_batch | supplier_id, supplier_lot_no | 按供应商及包装批号追溯 |
-| stock_document | status, type, posted_at | 查询已入账业务及时间统计 |
-| stock_document_line | batch_id, document_id | 查询指定批次的单据与流水 |
-
-主键、单据号、食材编号和流水 `line_id` 等唯一约束已提供对应索引。开发时用实际查询和执行计划检查索引使用情况。
-
-## 4 库存确认事务
-
-确认入账使用一个服务端事务，采用 READ COMMITTED 隔离级别。openGauss 的 `SELECT ... FOR UPDATE` 可锁定查询出的行，锁保持到事务结束；本项目使用它协调同一批次的并发扣减。[openGauss SELECT 锁定子句](https://docs.opengauss.org/zh/docs/5.0.0/docs/SQLReference/SELECT.html)
-
-1. 检查当前用户角色及单据归属，按单据 ID 加行锁。
-2. 若已为 POSTED，返回该单据原入账结果；若为 DRAFT，读取并检查完整明细。
-3. 获取本次业务日期 D、入账时间和确认人，按批次 ID 升序逐行加锁，减少多批次事务的锁等待冲突。
-4. 按食材 ID、供应商 ID 升序读取对应基础资料并加 `FOR SHARE` 锁，保持本次校验使用的单位和启用状态稳定；结合已锁定批次的最新余额、日期检查业务条件。
-5. RECEIVE 增加余额；ISSUE 和 WASTE 扣减余额。扣减 SQL 加入 `quantity_on_hand >= :quantity` 条件，并检查影响行数。
-6. 为每条明细插入一条流水，填入对应的正负变化量。
-7. 将单据设为 POSTED，填写确认人和入账时间，然后提交。
-8. 任一明细校验或数据库写入失败，回滚整单并返回对应行的原因；页面保留草稿以便修改后重试。
-
-同一单据的草稿编辑、删除和确认先锁单据。涉及多个对象时，入账按“单据 → 升序批次 → 升序食材 → 升序供应商”的顺序加锁。首次入账前的批次资料修改也先取得批次锁。并发验证重点检查两个操作员同时领用同一批次，以及同一单据的重复确认。
-
-缓存余额与流水满足：
-
-```text
-批次当前库存 = 该批次全部库存流水 quantity_delta 之和
-入库变化量 = 明细数量
-领用变化量 = -明细数量
-损耗变化量 = -明细数量
-```
-
-初始库存也通过入库单建立。`quantity_on_hand` 作为查询余额保留，`stock_movement` 保存变化记录；测试阶段逐批次核对两者。当前库存的直接编辑功能由单据操作承担，盘点差额可在后续通过调整单处理。
-
-## 5 查询与统计口径
-
-| 查询 | 数据来源与条件 |
-| --- | --- |
-| 实物库存 | 按食材汇总所有批次余额，包含待处理的过期余量 |
-| 可领用库存 | 汇总生产日期 ≤ D ≤ 到期日期且余额 > 0 的批次数量 |
-| 临期库存 | 余额 > 0，且 D ≤ 到期日期 ≤ D+warning_days |
-| 过期库存 | 余额 > 0，且到期日期 < D |
-| 低库存食材 | 可领用库存 < low_stock_threshold，包含可领用库存为 0 的食材 |
-| 领用统计 | 单据为 POSTED、类型为 ISSUE，按食材和入账时间汇总明细数量 |
-| 损耗统计 | 单据为 POSTED、类型为 WASTE，按食材、原因和入账时间汇总 |
-| 每日业务数量 | 按业务日期和单据类型统计已入账单据数 |
-| 批次追溯 | 批次关联供应商；再关联明细、单据、流水与操作用户 |
-
-时间范围统一使用“起始日 00:00 含，结束日次日 00:00 不含”。食材统计保留基本单位，跨食材损耗原因图按单据数统计；数量图在选定食材后展示。
-
-用 `v_batch_balance` 汇总批次余额和流水累计量，用 `v_posted_stock_detail` 提供已入账单据的统一明细。临期与低库存查询由服务端传入业务日期 D，使页面、统计和测试采用相同口径。
+库存显示实物总量、可领用量和过期量；领用与损耗按入账时间统计。拒收量与运输短缺单独展示。供应商验收合格率使用合格量/实收量，按食材与单位计算；实收量为零时显示“暂无验收数据”。
