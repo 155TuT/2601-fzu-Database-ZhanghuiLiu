@@ -1,0 +1,50 @@
+           db           |                                                                        engine                                                                         
+------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ dessert_inventory_lab3 | (openGauss 5.0.1 build 33b035fd) compiled at 2023-12-15 20:28:19 commit 0 last mr   on aarch64-unknown-linux-gnu, compiled by g++ (GCC) 7.3.0, 64-bit
+(1 row)
+
+ business_tables 
+-----------------
+              18
+(1 row)
+
+  lot_no  | shipped  |  short  | delivered | accepted | rejected 
+----------+----------+---------+-----------+----------+----------
+ STRAW-01 | 5000.000 | 200.000 |  4800.000 | 4600.000 |  200.000
+(1 row)
+
+ batch_code | quantity_on_hand | movement_total | difference 
+------------+------------------+----------------+------------
+ STRAW-A    |         1700.000 |       1700.000 |      0.000
+ STRAW-B    |         1300.000 |       1300.000 |      0.000
+(2 rows)
+
+  type   | quantity_g 
+---------+------------
+ ISSUE   |   1500.000
+ RECEIVE |   4600.000
+ WASTE   |    100.000
+(3 rows)
+
+ production_no |  lot_no  | batch_code |  used_g  | receipt_no 
+---------------+----------+------------+----------+------------
+ CAKE-01       | STRAW-01 | STRAW-A    | 1000.000 | RCV-01
+ CAKE-01       | STRAW-01 | STRAW-B    |  500.000 | RCV-02
+(2 rows)
+
+ inconsistent_batches 
+----------------------
+                    0
+(1 row)
+
+total time: 13  ms
+/tmp/dessert-exp3.sDF8NV/runtime.tgz: OK
+app.jar: OK
+openjdk version "17.0.21.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Zulu17.70+201-CA (build 17.0.21.1+2-LTS)
+OpenJDK 64-Bit Server VM Zulu17.70+201-CA (build 17.0.21.1+2-LTS, mixed mode, sharing)
+<title>食材手记 · 甜品店批次管理</title>
+JDBC LOGIN + STATS + TRACE PASS
+{"stock": "3000.000", "issued": "1500.000", "wasted": "100.000", "received": "4800.000", "accepted": "4600.000", "rejected": "200.000", "shortage": "200.000"}
+CAKE-01 -> STRAW-A, STRAW-B -> RCV-01, RCV-02 -> STRAW-01
+port 18732 released

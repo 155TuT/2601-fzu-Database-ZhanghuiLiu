@@ -1,0 +1,49 @@
+SET
+   verification_db   |                                             engine                                              
+---------------------+-------------------------------------------------------------------------------------------------
+ dessert_exp3_verify | (openGauss-lite 5.0.1 build 33b035fd) compiled at 2023-12-15 20:04:28 commit 0 last mr  release
+(1 row)
+
+   receipt_no    | batches | inbound_docs | movements 
+-----------------+---------+--------------+-----------
+ RACE-6236170a-A |       1 |            1 |         1
+(1 row)
+
+   receipt_no    |  status   | delivered_quantity | quantity_on_hand 
+-----------------+-----------+--------------------+------------------
+ RACE-6236170a-B | CANCELLED |            700.000 |                 
+ RACE-6236170a-C | POSTED    |            700.000 |          700.000
+(2 rows)
+
+     shipment_no     | status | shortage_quantity | cancelled_receipt |                    reason                    | cancelled_by | responsible 
+---------------------+--------+-------------------+-------------------+----------------------------------------------+--------------+-------------
+ RACE-6236170a-SHIP2 | CLOSED |           300.000 | RACE-6236170a-B   | 两张验收单重复登记同一到货，撤销未入账的记录 | 库管员小徐   | 库管员小徐
+(1 row)
+
+    document_no     | status | movements |  delta   
+--------------------+--------+-----------+----------
+ QA-bff3b974-差额   | DRAFT  |         0 |        0
+ RACE-6236170a-I1   | POSTED |         1 | -700.000
+ RACE-6236170a-I2   | DRAFT  |         0 |        0
+ RACE-6236170a-LAST | DRAFT  |         0 |        0
+ RACE-6236170a-REP  | POSTED |         1 |  -50.000
+(5 rows)
+
+  production_no   |  status   | output_quantity 
+------------------+-----------+-----------------
+ RACE-6236170a-R1 | COMPLETED |               5
+ RACE-6236170a-R2 | PLANNED   |                
+(2 rows)
+
+   batch_code    | quantity_on_hand | movement_total | difference 
+-----------------+------------------+----------------+------------
+ FLOW-94236b47-A |         1700.000 |       1700.000 |      0.000
+ FLOW-94236b47-B |         1300.000 |       1300.000 |      0.000
+ RACE-6236170a-A |          250.000 |        250.000 |      0.000
+(3 rows)
+
+ all_batches | inconsistent_batches 
+-------------+----------------------
+          18 |                    0
+(1 row)
+
